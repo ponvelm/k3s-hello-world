@@ -1,0 +1,93 @@
+---
+# install_k3s.yml
+#
+# Installs a single-node k3s cluster on a Debian/Ubuntu (apt) or RHEL/CentOS
+# (yum/dnf) Linux host, ensures dependencies are present, and fetches the
+# kubeconfig locally so it can be used by the CI/CD pipeline or kubectl.
+#
+# Usage:
+#   ansible-playbook -i inventory.ini install_k3s.yml
+#
+# Local usage (run directly on the target machine):
+#   ansible-playbook install_k3s.yml -i "localhost," -c local --ask-become-pass
+
+- name: Install k3s (single-node) and dependencies
+  hosts: k3s_server
+  become: true
+  vars:
+    k3s_kubeconfig_fetch_path: "./fetched-kubeconfig/kubeconfig.yaml"
+
+  tasks:
+    - name: Ensure prerequisite packages are present (Debian/Ubuntu)
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - open-iscsi
+        state: present
+        update_cache: true
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Ensure prerequisite packages are present (RedHat/CentOS)
+      ansible.builtin.yum:
+        name:
+          - curl
+          - ca-certificates
+          - iscsi-initiator-utils
+        state: present
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Check if k3s is already installed
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+      register: k3s_binary
+
+    - name: Download and install k3s (latest stable release)
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -sfL https://get.k3s.io | sh -
+      args:
+        executable: /bin/bash
+      when: not k3s_binary.stat.exists
+      register: k3s_install_result
+
+    - name: Wait for k3s node to be Ready
+      ansible.builtin.shell: |
+        set -o pipefail
+        /usr/local/bin/k3s kubectl get nodes | grep -w Ready
+      args:
+        executable: /bin/bash
+      register: k3s_ready
+      until: k3s_ready.rc == 0
+      retries: 15
+      delay: 10
+      changed_when: false
+
+    - name: Ensure k3s service is enabled and running
+      ansible.builtin.systemd:
+        name: k3s
+        enabled: true
+        state: started
+
+    - name: Fetch kubeconfig from the node
+      ansible.builtin.fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "{{ k3s_kubeconfig_fetch_path }}"
+        flat: true
+
+    - name: Show k3s version installed
+      ansible.builtin.command: /usr/local/bin/k3s --version
+      register: k3s_version
+      changed_when: false
+
+    - name: Print k3s version
+      ansible.builtin.debug:
+        msg: "{{ k3s_version.stdout_lines }}"
+
+    - name: Remind to update server address in fetched kubeconfig
+      ansible.builtin.debug:
+        msg: >
+          Kubeconfig fetched to {{ k3s_kubeconfig_fetch_path }}.
+          Replace 'server: https://127.0.0.1:6443' with the node's
+          reachable IP/hostname before using it remotely (e.g. in CI),
+          or run: sed -i 's/127.0.0.1/YOUR_SERVER_IP/' {{ k3s_kubeconfig_fetch_path }}

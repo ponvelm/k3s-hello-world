@@ -1,0 +1,47 @@
+name: Deploy to k3s
+
+# Trigger the pipeline on every push to main that touches the manifest
+# (or push to main in general, if you prefer broader triggering).
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "k8s/**"
+      - ".github/workflows/main.yml"
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "latest"
+
+      - name: Configure kubeconfig from secret
+        # KUBE_CONFIG is a base64-encoded copy of the k3s kubeconfig,
+        # stored as a GitHub Actions encrypted secret (Settings > Secrets
+        # and variables > Actions). Never commit kubeconfig files to the repo.
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 --decode > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Verify cluster connectivity
+        run: kubectl get nodes
+
+      - name: Apply Kubernetes manifest
+        run: kubectl apply -f k8s/nginx-hello-world.yaml
+
+      - name: Wait for rollout to complete
+        run: kubectl rollout status deployment/hello-world-nginx --timeout=120s
+
+      - name: Show deployed resources
+        run: |
+          kubectl get deployment hello-world-nginx
+          kubectl get svc hello-world-nginx
+          kubectl get pods -l app=hello-world-nginx

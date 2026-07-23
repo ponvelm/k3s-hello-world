@@ -1,0 +1,89 @@
+---
+# nginx-hello-world.yaml
+#
+# Deploys a "Hello World" Nginx application to the k3s cluster.
+# A ConfigMap supplies a custom static index.html so the app serves
+# "Hello World" instead of the default Nginx welcome page.
+# Exposed via a NodePort Service for easy browser access on a single-node cluster.
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello-world-html
+  labels:
+    app: hello-world-nginx
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+      <head><title>Hello World</title></head>
+      <body>
+        <h1>Hello World</h1>
+        <p>Served from Nginx on k3s.</p>
+      </body>
+    </html>
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-world-nginx
+  labels:
+    app: hello-world-nginx
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hello-world-nginx
+  template:
+    metadata:
+      labels:
+        app: hello-world-nginx
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: html-volume
+              mountPath: /usr/share/nginx/html
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: html-volume
+          configMap:
+            name: hello-world-html
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello-world-nginx
+  labels:
+    app: hello-world-nginx
+spec:
+  type: NodePort
+  selector:
+    app: hello-world-nginx
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080
