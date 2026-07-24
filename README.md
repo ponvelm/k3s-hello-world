@@ -80,3 +80,4 @@ Upload the recording to Google Drive/Dropbox and share the link, or attach the f
 - The kubeconfig is **never** committed to the repo (`fetched-kubeconfig/` is git-ignored).
 - It's stored only as an encrypted GitHub Actions secret (`KUBE_CONFIG`), decoded at runtime into an ephemeral runner file that's discarded when the job ends.
 - For production use, prefer a scoped ServiceAccount token with RBAC limited to the target namespace rather than the full cluster-admin kubeconfig used here for simplicity.
+GitHub Actions test - July 24, 2026
