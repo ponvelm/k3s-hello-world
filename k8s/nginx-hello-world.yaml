@@ -1,6 +1,6 @@
 ---
 # nginx-hello-world.yaml
-#
+# GitHub Actions test
 # Deploys a "Hello World" Nginx application to the k3s cluster.
 # A ConfigMap supplies a custom static index.html so the app serves
 # "Hello World" instead of the default Nginx welcome page.
